@@ -11,18 +11,39 @@ Time-series analysis of daily Bitcoin prices from September 2014 to March 2024 (
 
 ## Results
 
+### Price: ARIMA does no better than a naive forecast
+
+All rows forecast the 693 test days at once, starting from the last training day (18 April 2022). The naive and mean rows come from `baselines.py`; the ARIMA row comes from the notebook.
+
 | Model | RMSE (USD) | MAE (USD) | MAPE | R² |
 | --- | --- | --- | --- | --- |
+| Naive: repeat the last training price | 15,682 | 14,115 | 60.7% | −1.53 |
+| Mean of the training period | 19,377 | 16,677 | 54.0% | −2.86 |
 | ARIMA(1,1,1) | 15,661 | 14,096 | 60.6% | −1.52 |
 
-- **Price is hard to forecast far ahead.** Over a 693-day test window, ARIMA forecasts drift toward a flat line while the real price moves sharply. The negative R² means the forecast does worse than predicting the average. This is the expected behaviour of a linear model on a non-stationary, regime-changing series, and it is the main lesson of the price half of the project.
-- **Volatility is more predictable than price.** GARCH captures volatility clustering: calm and turbulent periods each tend to persist. GARCH(2,1) gave the best fit of the three variants.
+- **ARIMA(1,1,1) matches the naive forecast.** Its RMSE is 0.1% lower, which is no real difference. Over a long horizon its forecast flattens out near the last training price, which is exactly what the naive forecast does. In the notebook's grid search, ARIMA(0,1,0) is the naive forecast, and it scores the same (MSE 245.9M against 245.3M for ARIMA(1,1,1)).
+- **The grid search's "best" order is not a fair test score.** ARIMA(2,0,3) has the lowest error in the grid (RMSE about 13,443), but the grid picks the order by its error on the test set, so that number is optimistic. A fair comparison would choose the order on a validation period inside the training data.
+- **The later ARIMA(2,0,3) metrics cell is not a test score.** That cell refits the model on all the data, including the test days, then forecasts days after the data ends, so its RMSE of 30,057 compares forecasts with prices from different dates.
+- **The large errors come from the horizon, not the method.** Forecasting one day ahead with yesterday's price gives a MAPE of 1.8%. Forecasting 693 days ahead from one starting point gives about 60% for every model here. A negative R² means the forecast does worse than predicting the test-period average.
+
+### Volatility: GARCH(1,1) and GARCH(1,2) are close, and GARCH(2,1) adds nothing
+
+| Model | Log-likelihood | AIC | BIC |
+| --- | --- | --- | --- |
+| GARCH(1,1) | −9,135.52 | 18,277.0 | **18,295.5** |
+| GARCH(1,2) | −9,132.99 | **18,274.0** | 18,298.6 |
+| GARCH(2,1) | −9,135.52 | 18,279.0 | 18,303.6 |
+
+- **GARCH(2,1) is GARCH(1,1) with an unused term.** Its extra coefficient, alpha[2], is estimated at zero (p = 1.00), its log-likelihood is identical to GARCH(1,1), and it has the worst AIC and BIC of the three.
+- **No clear winner between the other two.** AIC slightly prefers GARCH(1,2) and BIC slightly prefers GARCH(1,1), by about 3 points either way. The notebook's 10-day volatility forecast uses GARCH(1,2).
+- **Volatility clusters.** In GARCH(1,1), alpha + beta is about 0.96, so a burst of volatility fades slowly and calm and turbulent periods each tend to persist. The notebook fits GARCH to the full series and does not test volatility forecasts on held-out days, so this shows persistence, not forecast accuracy.
 
 ## Files
 
 | File | Contents |
 | --- | --- |
 | `bitforecast.ipynb` | The full analysis |
+| `baselines.py` | Naive and mean baselines on the same 80/20 split |
 | `BTC_1.csv` | Daily BTC-USD prices, 2014-09-17 to 2024-03-11 (the notebook's dataset) |
 | `BTC.csv`, `BTC-USD.csv` | Shorter extracts of the same series |
 | `bitforecast-slides.pptx` | Presentation slides |
@@ -33,6 +54,7 @@ Time-series analysis of daily Bitcoin prices from September 2014 to March 2024 (
 ```bash
 pip install pandas numpy matplotlib statsmodels scikit-learn arch jupyter
 jupyter notebook bitforecast.ipynb
+python3 baselines.py
 ```
 
 ## Tools
