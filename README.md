@@ -35,7 +35,7 @@ All rows forecast the 693 test days at once, starting from the last training day
 | GARCH(2,1) | −9,135.52 | 18,279.0 | 18,303.6 |
 
 - **GARCH(2,1) is GARCH(1,1) with an unused term.** Its extra coefficient, alpha[2], is estimated at zero (p = 1.00), its log-likelihood is identical to GARCH(1,1), and it has the worst AIC and BIC of the three.
-- **No clear winner between the other two.** AIC slightly prefers GARCH(1,2) and BIC slightly prefers GARCH(1,1), by about 3 points either way. The notebook's 10-day volatility forecast uses GARCH(1,2).
+- **No clear winner between the other two.** AIC slightly prefers GARCH(1,2) and BIC slightly prefers GARCH(1,1), by about 3 points either way. The notebook forecasts volatility 10 days ahead twice, once with GARCH(1,1) and again in the final plot with GARCH(1,2).
 - **Volatility clusters.** In GARCH(1,1), alpha + beta is about 0.96, so a burst of volatility fades slowly and calm and turbulent periods each tend to persist. The notebook fits GARCH to the full series and does not test volatility forecasts on held-out days, so this shows persistence, not forecast accuracy.
 
 ## Files
