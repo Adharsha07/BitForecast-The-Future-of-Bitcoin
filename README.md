@@ -9,6 +9,96 @@ Time-series analysis of daily Bitcoin prices from September 2014 to March 2024 (
 3. **Forecast the price with ARIMA.** Train on the first 80% of days (2,771) and test on the last 20% (693). Grid-search the (p, d, q) orders and compare them by error.
 4. **Model volatility with GARCH.** Fit GARCH(1,1), GARCH(1,2) and GARCH(2,1) to daily returns, compare them, and forecast volatility 10 days ahead.
 
+## Architecture and flow
+
+### Architecture diagram
+
+This shows the parts of the project and how the price data moves through them. Everything except the baselines runs inside `bitforecast.ipynb`.
+
+```mermaid
+flowchart TB
+    subgraph IN["Input"]
+        CSV[("BTC_1.csv<br/>3,464 daily rows, 2014 to 2024")]
+    end
+    subgraph PREP["Preparation in bitforecast.ipynb"]
+        LOAD["Load and describe<br/>pd.read_csv"]
+        CLEAN["Date index and forward fill"]
+        FEAT["Daily Return, 30-day MA,<br/>30-day Volatility"]
+        SPLIT["80/20 split by time<br/>train 2,771 and test 693 days"]
+        RET["Returns as pct_change x 100<br/>non-finite rows dropped"]
+    end
+    subgraph PRICE["Price models with statsmodels"]
+        A111["ARIMA(1,1,1)<br/>693-day forecast"]
+        GRID["Grid search over 48 orders<br/>picked by test MSE"]
+        A203["ARIMA(2,0,3)<br/>train fit, then full-data refit"]
+    end
+    subgraph BASE["Baselines in baselines.py"]
+        NAIVE["Naive and training-mean<br/>forecasts on the same split"]
+    end
+    subgraph RISK["Volatility models with arch"]
+        GARCH["arch_model, zero mean<br/>GARCH(1,1), (1,2), (2,1)"]
+    end
+    subgraph EVAL["Scoring"]
+        MET["RMSE, MAE, MAPE, R2<br/>scikit-learn and numpy"]
+        IC["Log-likelihood, AIC, BIC<br/>from model summaries"]
+    end
+    subgraph OUT["Outputs"]
+        CHARTS["Notebook charts<br/>price, returns, ACF and PACF"]
+        VFC["10-day volatility forecast<br/>GARCH(1,1) and GARCH(1,2)"]
+        TABLES["Results tables<br/>in this README"]
+        DECK["bitforecast-slides.pptx<br/>Proj_pro_1.pdf"]
+    end
+    CSV --> LOAD --> CLEAN
+    CLEAN --> FEAT --> CHARTS
+    CLEAN --> SPLIT
+    CLEAN --> RET
+    SPLIT --> A111 --> MET
+    SPLIT --> GRID --> A203 --> CHARTS
+    CSV --> NAIVE --> MET
+    RET --> GARCH
+    GARCH --> IC
+    GARCH --> VFC
+    MET --> TABLES
+    IC --> TABLES
+    CHARTS -.-> DECK
+```
+
+The notebook reads one CSV, indexes it by date and fills the one blank day forward. From there it splits three ways: trend and risk columns that are only plotted, a time-ordered 80/20 split for the ARIMA price models, and percentage returns for the GARCH volatility models. `baselines.py` reads the same CSV on its own and scores the naive and mean forecasts on the same split, so they can sit next to ARIMA in the results table. The slides and the PDF write-up are separate documents; no code produces them, so their link is dotted.
+
+### Step-by-step flow
+
+This is the order the notebook runs in, from loading the file to the volatility forecast.
+
+```mermaid
+flowchart TD
+    S(["Start: run bitforecast.ipynb"])
+    L["Load BTC_1.csv and print summary stats"]
+    C["Set Date as index and forward fill gaps"]
+    F["Add return, moving average and volatility columns, plot them"]
+    SP["Split by time: first 80% train, last 20% test"]
+    A["Fit ARIMA(1,1,1), forecast all 693 test days"]
+    M["Score RMSE, MAE, MAPE and R2 on the test days"]
+    G["Try the next order: p 0 to 3, d 0 to 2, q 0 to 3"]
+    D1{"Does the order fit?"}
+    D2{"Test MSE lower than the best so far?"}
+    K["Keep it as the best order"]
+    D3{"All 48 orders tried?"}
+    B["Fit best order ARIMA(2,0,3) on train, refit on all days, forecast 30 days"]
+    R["Turn prices into daily percentage returns"]
+    GA["Fit GARCH(1,1), GARCH(1,2) and GARCH(2,1)"]
+    V["Forecast volatility 10 days ahead"]
+    E(["End: charts, metrics and model summaries"])
+    S --> L --> C --> F --> SP --> A --> M --> G --> D1
+    D1 -- "no, error" --> D3
+    D1 -- "yes" --> D2
+    D2 -- "yes" --> K --> D3
+    D2 -- "no" --> D3
+    D3 -- "no" --> G
+    D3 -- "yes" --> B --> R --> GA --> V --> E
+```
+
+The main decision is inside the grid search: an order that fails to fit is skipped, and an order that fits replaces the current best only if its error on the test days is lower. Because the test days pick the winner, the grid's best score is optimistic, as the Results section explains. The GARCH step has no automatic choice; the three models are compared afterwards by their AIC and BIC.
+
 ## Results
 
 ### Price: ARIMA does no better than a naive forecast
